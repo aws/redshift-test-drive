@@ -266,7 +266,7 @@ def test_sizes():
 _TOKENS = ["SEC" + "-NEW", "PLACE" + "HOLDER", "eval" + "-wg", "eval" + "-prov", "owner" + "_cti"]
 FORBIDDEN = re.compile(
     r"code\.amazon\.com|w\.amazon\.com|t\.corp\.amazon\.com|amazon\.dev|corp\.amazon\.com"
-    r"|a2z\.com|aws\.dev|\br1p[0-9]+\b|\bC[BH]-0[0-9]\b|UP-0[0-9]|AKIA[0-9A-Z]{16}"
+    r"|a2z\.com|aws\.dev|\br1p[0-9]+\b|\bC[BH]-0[0-9]\b|UP-0[0-9]|A(?:KIA|SIA)[0-9A-Z]{16}"
     r"|(^|[^0-9])[0-9]{12}([^0-9]|$)|" + "|".join(_TOKENS),
     re.M,
 )
