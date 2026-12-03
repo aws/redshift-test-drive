@@ -35,9 +35,14 @@ From a snapshot taken before the extracted window (`core/README.md`, Replay, "Pr
 
 ```bash
 aws redshift restore-from-cluster-snapshot --cluster-identifier <baseline-id> \
-    --snapshot-identifier <snapshot> --region <region>
+    --snapshot-identifier <snapshot> --region <region> \
+    --cluster-parameter-group-name <source-parameter-group> --cluster-subnet-group-name <subnet-group> \
+    --vpc-security-group-ids <sg-id> --iam-roles <source-role-arn> <analysis-role-arn>
 aws redshift restore-from-cluster-snapshot --cluster-identifier <target-id> \
-    --snapshot-identifier <snapshot> --node-type <node-type> --number-of-nodes <n> --region <region>
+    --snapshot-identifier <snapshot> --node-type <node-type> --number-of-nodes <n> --region <region> \
+    --cluster-parameter-group-name <target-parameter-group> --cluster-subnet-group-name <subnet-group> \
+    --vpc-security-group-ids <sg-id> --iam-roles <source-role-arn> <analysis-role-arn>
+aws redshift create-tags --resource-name <cluster-arn> --tags Key=test-drive-run,Value=<id>
 ```
 
 A Serverless target is restored into its own namespace and workgroup; create both first, since
@@ -51,11 +56,21 @@ aws redshift-serverless restore-from-snapshot --namespace-name <ns> --workgroup-
 Restores must be reachable from the host. Tag them with the run (for example `test-drive-run=<id>`)
 so [cleanup](cleanup.md) can verify what it deletes.
 
+Without `--cluster-parameter-group-name` a restore gets the default parameter group, whose WLM is
+Auto, and without `--iam-roles` it has no roles, so the analysis UNLOAD fails. Attach the source's
+group to the baseline and never modify it. Give the target a copy that differs only in the setting
+under test: create a group, then set the values from
+`aws redshift describe-cluster-parameters --parameter-group-name <source-parameter-group> --source user`.
+Pass `--iam-roles` the source's roles plus `analysis_iam_role`, which must be able to write to
+`analysis_output`. Add `--manage-master-password` when the source keeps its admin password in
+Secrets Manager; the restore is rejected without it. `restore-from-cluster-snapshot` has no
+`--tags`, so tag each restore with `aws redshift create-tags` right after.
+
 ## Apply the change under test
 
 | Change | How |
 |---|---|
-| Manual vs Auto WLM | Create a custom parameter group (its default `wlm_json_configuration` is `[{"auto_wlm":true}]`), set the WLM JSON you test, attach it with `aws redshift modify-cluster --cluster-parameter-group-name`, reboot, and check `ParameterApplyStatus` is `in-sync`. Never modify a default parameter group. |
+| Manual vs Auto WLM | Edit the target's copy of the source parameter group (above): set the WLM JSON you test, attach it with `aws redshift modify-cluster --cluster-parameter-group-name`, reboot, and check `ParameterApplyStatus` is `in-sync`. Never modify a default parameter group or the source's own group. |
 | Multi-queue manual to Auto | Suggest an intermediate run with a single manual queue: it separates queue consolidation from the Auto WLM algorithm |
 | Node type or count | `restore-from-cluster-snapshot` with `--node-type`/`--number-of-nodes` (above), or `aws redshift resize-cluster` on an existing restore |
 | Provisioned to Serverless | Restore the provisioned snapshot into a namespace and workgroup (above) |
@@ -64,8 +79,11 @@ so [cleanup](cleanup.md) can verify what it deletes.
 | Datashare consumer size | See [datashare-consumer](datashare-consumer.md) |
 | Existing non-production endpoint | Allowed if the user confirms it is not production and may change; record its configuration as above |
 
-Manual WLM exists only on provisioned clusters. A Serverless target has no WLM queues to
-configure; its variable is base capacity.
+Manual WLM exists only on provisioned clusters. Serverless has query queues with monitoring rules
+(`wlm_json_configuration` in the workgroup's config parameters) or workgroup-wide limits such as
+`max_query_execution_time` instead. A new workgroup starts with defaults, so copy the source
+workgroup's `configParameters` to both baseline and target. Enabling queues cannot be undone, so add
+them only to workgroups created for the test. A Serverless target's main variable is base capacity.
 
 ## Hold everything else constant
 

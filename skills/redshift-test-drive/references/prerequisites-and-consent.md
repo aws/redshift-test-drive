@@ -80,3 +80,5 @@ and access policy; do not copy them to local disk, chat or tickets beyond what a
 Analysis outputs under `analysis_output`, and the `connection_errors/` and `transaction_errors/`
 files a replay writes under `workload_location`, contain query text too. Delete all of it at cleanup
 unless the user asks to keep it.
+The tool obtains database credentials itself (IAM `GetClusterCredentials`, or the secret named in
+`secret_name`); never print, log or paste them.

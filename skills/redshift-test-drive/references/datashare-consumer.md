@@ -32,9 +32,11 @@ is restored into the same namespace). Two steps, the first on the producer:
    or the last part of `ClusterNamespaceArn` from `aws redshift describe-clusters`.
 2. On the target consumer, check for a stale database first with
    `SELECT database_name, database_type FROM svv_redshift_databases WHERE database_name = '<share_db>';`.
-   If it is listed, drop it with `DROP DATABASE <share_db>;` (Redshift has no `IF EXISTS` here,
-   and `DROP DATABASE` cannot run inside a transaction block). Then recreate it the same way the
-   source has it:
+   Take `<share_db>` from the source consumer's `svv_redshift_databases` (type `shared`), not from
+   `connections.json`. If the row's `database_type` is `shared` and the user has confirmed this is
+   the restored target, drop it with `DROP DATABASE <share_db>;` (Redshift has no `IF EXISTS` here,
+   and `DROP DATABASE` cannot run inside a transaction block). If it is `local`, stop and ask. With
+   no row, or after the drop, recreate it the way the source has it:
 
 ```sql
 CREATE DATABASE <share_db> FROM DATASHARE <share> OF NAMESPACE '<producer-namespace-id>';
