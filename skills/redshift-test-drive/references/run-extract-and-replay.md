@@ -70,7 +70,7 @@ Keys of `config/replay.yaml`:
 | `replay_output` | S3 location for system-table UNLOADs and replayed UNLOADs (optional) |
 | `execute_copy_statements` | `"false"` unless consented; `"true"` also needs the IAM-role column of `copy_replacements.csv` filled |
 | `execute_unload_statements` | `"false"` unless consented; `"true"` also needs `unload_iam_role` and an S3 `replay_output` |
-| `unload_iam_role` | Required when `execute_unload_statements` is `"true"`: without it the UNLOAD is sent unredirected and fails on the `IAM_ROLE ''` the extractor blanked in, or, if the original used `IAM_ROLE default`, writes to its original location. `"false"` is what keeps UNLOADs out |
+| `unload_iam_role` | Required when `execute_unload_statements` is `"true"`: without it the UNLOAD is sent unredirected and fails on the `IAM_ROLE ''` the extractor blanked in, or, if the original used `IAM_ROLE default`, writes to its original location. `"false"` holds back only statements whose text contains `to 's3:` with exactly one space (COPY: `from 's3:`); one written with a line break or extra spaces before the path is still sent, with its original role, so keep the restores' roles minimal (see [target setup](target-setup.md)) |
 | `target_cluster_system_table_unload_iam_role` | IAM role for the target's system-table UNLOAD into `replay_output` (provisioned targets); empty skips it |
 | `nlb_nat_dns` | Serverless only, optional: an NLB or NAT DNS name to connect through when the host is outside the workgroup's VPC |
 | `time_interval_between_transactions` | Leave `""` (see below) |

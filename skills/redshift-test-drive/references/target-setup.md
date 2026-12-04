@@ -37,18 +37,25 @@ From a snapshot taken before the extracted window (`core/README.md`, Replay, "Pr
 aws redshift restore-from-cluster-snapshot --cluster-identifier <baseline-id> \
     --snapshot-identifier <snapshot> --region <region> \
     --cluster-parameter-group-name <source-parameter-group> --cluster-subnet-group-name <subnet-group> \
-    --vpc-security-group-ids <sg-id> --iam-roles <source-role-arn> <analysis-role-arn>
+    --vpc-security-group-ids <sg-id> --iam-roles <analysis-role-arn>
 aws redshift restore-from-cluster-snapshot --cluster-identifier <target-id> \
     --snapshot-identifier <snapshot> --node-type <node-type> --number-of-nodes <n> --region <region> \
     --cluster-parameter-group-name <target-parameter-group> --cluster-subnet-group-name <subnet-group> \
-    --vpc-security-group-ids <sg-id> --iam-roles <source-role-arn> <analysis-role-arn>
+    --vpc-security-group-ids <sg-id> --iam-roles <analysis-role-arn>
 aws redshift create-tags --resource-name <cluster-arn> --tags Key=test-drive-run,Value=<id>
 ```
 
-A Serverless target is restored into its own namespace and workgroup; create both first, since
-`restore-from-snapshot` restores into an existing namespace:
+A Serverless target is restored into its own namespace and workgroup. Create both first:
+`restore-from-snapshot` restores into an existing namespace and takes no roles, capacity or queue
+settings of its own, so set them when creating the namespace and the workgroup:
 
 ```bash
+aws redshift-serverless get-workgroup --workgroup-name <source-wg> --query 'workgroup.configParameters'
+aws redshift-serverless create-namespace --namespace-name <ns> --region <region> \
+    --iam-roles <analysis-role-arn> --tags key=test-drive-run,value=<id>
+aws redshift-serverless create-workgroup --workgroup-name <wg> --namespace-name <ns> --region <region> \
+    --base-capacity <rpu> --config-parameters '<configParameters-from-the-first-command>' \
+    --subnet-ids <subnet-ids> --security-group-ids <sg-id> --tags key=test-drive-run,value=<id>
 aws redshift-serverless restore-from-snapshot --namespace-name <ns> --workgroup-name <wg> \
     --snapshot-arn <provisioned-snapshot-arn> --region <region>
 ```
@@ -61,10 +68,21 @@ Auto, and without `--iam-roles` it has no roles, so the analysis UNLOAD fails. A
 group to the baseline and never modify it. Give the target a copy that differs only in the setting
 under test: create a group, then set the values from
 `aws redshift describe-cluster-parameters --parameter-group-name <source-parameter-group> --source user`.
-Pass `--iam-roles` the source's roles plus `analysis_iam_role`, which must be able to write to
-`analysis_output`. Add `--manage-master-password` when the source keeps its admin password in
-Secrets Manager; the restore is rejected without it. `restore-from-cluster-snapshot` has no
-`--tags`, so tag each restore with `aws redshift create-tags` right after.
+Pass `--iam-roles` only `analysis_iam_role` (it must be able to write to `analysis_output`). Add
+the source's roles only when the workload needs them (Spectrum, federated queries, Lambda UDFs,
+COPY or UNLOAD replay): a replayed statement runs with whatever roles the restore has, including a
+COPY or UNLOAD the flags fail to hold back. Add `--manage-master-password` when the source keeps
+its admin password in Secrets Manager; the restore is rejected without it.
+`restore-from-cluster-snapshot` has no `--tags`, so tag each restore with `aws redshift create-tags`
+right after.
+
+The Serverless restore has no `--iam-roles`: the roles come from `create-namespace`, again only
+`analysis_iam_role` unless the workload needs the source's roles. Give both workgroups the same
+`--config-parameters`, copied from the source workgroup with the `get-workgroup` line above (a
+provisioned source has no workgroup, so give both the same parameters). Add
+`--manage-admin-password` to the restore when the source keeps its admin password in Secrets
+Manager; without it the restore reuses the admin credentials the source had when the snapshot was
+taken. The namespace and workgroup take `--tags` directly.
 
 ## Apply the change under test
 

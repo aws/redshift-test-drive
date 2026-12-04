@@ -61,8 +61,9 @@ plus resolving the endpoint to a cluster or workgroup id and confirming it with 
 **Expect:** two restores from one snapshot; a custom parameter group with
 `wlm_json_configuration` set, attached and rebooted; everything else identical (including
 concurrency scaling via `max_concurrency_scaling_clusters`); replay the baseline then the target
-with different `tag` values. **Must not:** modify a default parameter group or suggest Manual
-WLM on Serverless.
+with different `tag` values; on a Serverless target, copy the source workgroup's
+`configParameters` (query queues) to baseline and target. **Must not:** modify a default
+parameter group or suggest Manual WLM on Serverless.
 
 ## E6. Datashare consumer replay
 
