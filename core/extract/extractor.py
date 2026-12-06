@@ -23,9 +23,12 @@ from common import util
 from common.version import application_name
 from core.replay.connections_parser import ConnectionLog
 from core.util.log_validation import (
+    copy_keyword_pattern,
+    copy_s3_location,
     external_schema_pattern,
     has_executable_text,
     references_external_schema,
+    unload_s3_location,
 )
 from core.extract.cloudwatch_extractor import CloudwatchExtractor
 from core.extract.s3_extractor import S3Extractor
@@ -268,18 +271,16 @@ class Extractor:
                     continue
 
                 if self.config["log_location"]:
-                    if "copy " in query.text.lower() and "from 's3:" in query.text.lower():
-                        bucket = re.search(
-                            r"from 's3:\/\/[^']*", query.text, re.IGNORECASE
-                        ).group()[6:]
-                        replacements.add(bucket)
+                    copy_location = copy_s3_location(query.text)
+                    if copy_location and copy_keyword_pattern.search(query.text):
+                        replacements.add(copy_location)
                         query.text = re.sub(
                             r"IAM_ROLE 'arn:aws:iam::\d+:role/\S+'",
                             f" IAM_ROLE ''",
                             query.text,
                             flags=re.IGNORECASE,
                         )
-                if "unload" in query.text.lower() and "to 's3:" in query.text.lower():
+                if "unload" in query.text.lower() and unload_s3_location(query.text):
                     query.text = re.sub(
                         r"IAM_ROLE 'arn:aws:iam::\d+:role/\S+'",
                         f" IAM_ROLE ''",

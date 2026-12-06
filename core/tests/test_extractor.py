@@ -302,6 +302,34 @@ class TestExtractorExternalSchemas(unittest.TestCase):
         self.assertEqual(skipped, set())
 
 
+class TestExtractorCopyLocations(unittest.TestCase):
+    def make_query(self, xid, text):
+        query = Log()
+        query.xid = xid
+        query.pid = "213"
+        query.database_name = "test"
+        query.username = "testuser"
+        query.record_time = datetime.datetime.now()
+        query.text = text
+        return query
+
+    def test_copy_location_recorded_with_any_whitespace_before_the_path(self):
+        queries = [
+            self.make_query("1", "copy web.visits from 's3://mybucket/visits/' iam_role ''"),
+            self.make_query("2", "copy web.orders\nfrom\n's3://mybucket/orders/'\niam_role ''"),
+            self.make_query("3", "COPY\nweb.clicks\nFROM\t's3://mybucket/clicks/'\niam_role ''"),
+            self.make_query("4", "select * from web.visits"),
+        ]
+        e = Extractor({"log_location": "test/test_data"})
+        _, _, replacements, _ = e.get_sql_connections_replacements(
+            [], {"abc.log": queries}.items()
+        )
+        self.assertEqual(
+            replacements,
+            {"s3://mybucket/visits/", "s3://mybucket/orders/", "s3://mybucket/clicks/"},
+        )
+
+
 class TestExtractorUnloadSystemTable(unittest.TestCase):
     """unload_system_table opens its own connection; both drivers must send the marker"""
 

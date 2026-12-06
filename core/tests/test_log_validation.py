@@ -9,6 +9,8 @@ from core.util.log_validation import (
     has_executable_text,
     external_schema_pattern,
     references_external_schema,
+    copy_s3_location,
+    unload_s3_location,
 )
 import os
 import datetime
@@ -304,3 +306,26 @@ class TestReferencesExternalSchema(unittest.TestCase):
         self.assertFalse(references_external_schema("select * from web.visits", None))
         self.assertFalse(self.check(""))
         self.assertFalse(self.check(None))
+
+
+class TestS3Locations(unittest.TestCase):
+    GAPS = [" ", "  ", "\t", "\n", "\r\n    ", ""]
+
+    def test_copy_location_with_any_whitespace_before_the_path(self):
+        for gap in self.GAPS:
+            with self.subTest(gap=gap):
+                text = f"copy web.visits FROM{gap}'s3://mybucket/visits/' iam_role '' csv"
+                self.assertEqual(copy_s3_location(text), "s3://mybucket/visits/")
+
+    def test_unload_location_with_any_whitespace_before_the_path(self):
+        for gap in self.GAPS:
+            with self.subTest(gap=gap):
+                text = f"unload ('select * from web.visits') TO{gap}'s3://mybucket/out/'"
+                self.assertEqual(unload_s3_location(text), "s3://mybucket/out/")
+
+    def test_no_s3_path(self):
+        self.assertIsNone(copy_s3_location("select * from web.visits"))
+        self.assertIsNone(copy_s3_location("copy web.visits from 'emr://cluster/part*'"))
+        self.assertIsNone(unload_s3_location("select 1 into visits_copy"))
+        self.assertIsNone(copy_s3_location(""))
+        self.assertIsNone(unload_s3_location(None))

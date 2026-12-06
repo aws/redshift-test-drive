@@ -13,7 +13,11 @@ from pathlib import Path
 import sqlparse
 
 from core.replay.prep import ReplayPrep
-from core.util.log_validation import has_executable_text
+from core.util.log_validation import (
+    copy_s3_location,
+    has_executable_text,
+    unload_s3_location,
+)
 from common.util import (
     db_connect,
     current_offset_ms,
@@ -341,18 +345,18 @@ class ConnectionThread(threading.Thread):
             self.thread_stats["transaction_error_log"][transaction.get_base_filename()] = errors
 
     def should_execute_sql(self, sql_text):
-        return sql_text is not None and (
-            (
-                self.config.get("execute_copy_statements", "") == "true"
-                and "from 's3:" in sql_text.lower()
-            )
+        if sql_text is None:
+            return False
+        from_s3 = copy_s3_location(sql_text) is not None
+        to_s3 = unload_s3_location(sql_text) is not None
+        return (
+            (self.config.get("execute_copy_statements", "") == "true" and from_s3)
             or (
                 self.config.get("execute_unload_statements", "") == "true"
-                and "to 's3:" in sql_text.lower()
+                and to_s3
                 and self.config["replay_output"] is not None
             )
-            or ("from 's3:" not in sql_text.lower())
-            and ("to 's3:" not in sql_text.lower())
+            or (not from_s3 and not to_s3)
         )
 
 
