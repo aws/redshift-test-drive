@@ -12,7 +12,12 @@ import dateutil.parser
 import re
 
 from core.replay.copy_replacements_parser import parse_copy_replacements
-from core.util.log_validation import has_executable_text
+from core.util.log_validation import (
+    copy_keyword_pattern,
+    copy_s3_location,
+    has_executable_text,
+    unload_s3_location,
+)
 from common.util import matches_filters, get_connection_key, logger
 
 logger = logging.getLogger("WorkloadReplicatorLogger")
@@ -74,13 +79,13 @@ class TransactionsParser:
                 end_time = dateutil.parser.isoparse(q["end_time"])
             if (
                 self.execute_copy_statements.lower() == "true"
-                and "copy " in q["text"].lower()
-                and "from 's3:" in q["text"].lower()
+                and copy_keyword_pattern.search(q["text"])
+                and copy_s3_location(q["text"])
             ):
                 q["text"] = self.get_copy_replacement(q["text"], replacements)
             if (
                 self.execute_unload_statements.lower() == "true"
-                and ("unload" in q["text"].lower() and "to 's3:" in q["text"].lower())
+                and ("unload" in q["text"].lower() and unload_s3_location(q["text"]))
                 and self.config["unload_iam_role"]
                 and self.config["replay_output"].startswith("s3://")
             ):
@@ -126,12 +131,10 @@ class TransactionsParser:
     def get_unload_replacements(
         query_text, replay_output, replay_name, unload_iam_role
     ):
-        to_text = re.search(r"to 's3:\/\/[^']*", query_text, re.IGNORECASE).group()[9:]
+        existing_unload_location = unload_s3_location(query_text) or ""
+        to_text = existing_unload_location.partition("://")[2]
 
         if to_text:
-            existing_unload_location = re.search(
-                r"to 's3:\/\/[^']*", query_text, re.IGNORECASE
-            ).group()[4:]
             replacement_unload_location = (
                 replay_output + "/" + replay_name + "/UNLOADs/" + to_text
             )
@@ -181,10 +184,8 @@ class TransactionsParser:
 
     @staticmethod
     def get_copy_replacement(query_text, replacements):
-        from_text = re.search(r"from 's3:\/\/[^']*", query_text, re.IGNORECASE)
-        if from_text:
-            existing_copy_location = from_text.group()[6:]
-
+        existing_copy_location = copy_s3_location(query_text)
+        if existing_copy_location:
             try:
                 replacement_copy_location = replacements[existing_copy_location][0]
             except KeyError:

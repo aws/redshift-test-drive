@@ -342,6 +342,48 @@ class TestConnectionThread(unittest.TestCase):
             connection_thread.should_execute_sql("unload to 's3://folder'")
         )
 
+    def test_should_execute_sql_any_whitespace_before_the_s3_path(self):
+        connection_thread = get_connection_thread(get_connection_log(get_transactions([query_1])))
+        for gap in ("  ", "\t", "\n", "\r\n    ", ""):
+            copy = f"copy t from{gap}'s3://folder' iam_role ''"
+            unload = f"unload ('select 1') to{gap}'s3://folder' iam_role ''"
+            with self.subTest(gap=gap):
+                connection_thread.config = {
+                    "execute_copy_statements": "false",
+                    "execute_unload_statements": "false",
+                }
+                self.assertFalse(connection_thread.should_execute_sql(copy))
+                self.assertFalse(connection_thread.should_execute_sql(unload))
+                connection_thread.config = {
+                    "execute_copy_statements": "true",
+                    "execute_unload_statements": "true",
+                    "replay_output": "abc",
+                }
+                self.assertTrue(connection_thread.should_execute_sql(copy))
+                self.assertTrue(connection_thread.should_execute_sql(unload))
+
+    @patch("time.sleep")
+    def test_execute_transaction_holds_back_copy_in_multi_statement_entry(
+        self, patched_time_sleep
+    ):
+        mock_connection = Mock()
+        mock_cursor = Mock()
+        mock_connection.cursor.return_value = mock_cursor
+        query = Query(
+            start_time=query_3.start_time,
+            end_time=query_3.end_time,
+            text="create table t (a int);\ncopy t\nfrom\n's3://folder'\niam_role '';",
+        )
+        transactions = get_transactions([query])
+        conn_thread = get_connection_thread(get_connection_log(transactions))
+        conn_thread.config = dict(config_dict, split_multi=True)
+
+        conn_thread.execute_transaction(transactions[0], mock_connection)
+
+        sent = [c.args[0] for c in mock_cursor.execute.call_args_list]
+        self.assertEqual(len(sent), 1)
+        self.assertIn("create table t (a int);", sent[0])
+
 
 class TestCategorizeError(unittest.TestCase):
     def test_categorize_error_with_error(self):
