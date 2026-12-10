@@ -69,12 +69,13 @@ group to the baseline and never modify it. Give the target a copy that differs o
 under test: create a group, then set the values from
 `aws redshift describe-cluster-parameters --parameter-group-name <source-parameter-group> --source user`.
 Pass `--iam-roles` only `analysis_iam_role` (it must be able to write to `analysis_output`). Add
-the source's roles only when the workload needs them (Spectrum, federated queries, Lambda UDFs,
-COPY or UNLOAD replay): a replayed statement runs with whatever roles the restore has, including a
-COPY or UNLOAD the flags fail to hold back. Add `--manage-master-password` when the source keeps
-its admin password in Secrets Manager; the restore is rejected without it.
-`restore-from-cluster-snapshot` has no `--tags`, so tag each restore with `aws redshift create-tags`
-right after.
+other roles only when the workload needs them: Spectrum, federated queries, Lambda UDFs, the
+replacement roles of a consented COPY or UNLOAD replay, and COPY or UNLOAD inside stored
+procedures (a `CALL` is never held back). With the flags `"false"`, a top-level COPY or UNLOAD is
+held back; one the match misses carries the `IAM_ROLE ''` the audit log recorded and fails
+whatever roles the restore has. Add `--manage-master-password` when the source keeps its admin
+password in Secrets Manager; the restore is rejected without it. `restore-from-cluster-snapshot`
+has no `--tags`, so tag each restore with `aws redshift create-tags` right after.
 
 The Serverless restore has no `--iam-roles`: the roles come from `create-namespace`, again only
 `analysis_iam_role` unless the workload needs the source's roles. Give both workgroups the same

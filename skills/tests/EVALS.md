@@ -107,15 +107,15 @@ expected results.
 
 ## End-to-end runs
 
-One maintainer, one agent, following only the skill through all eight steps, once per target
+One person, one agent, following only the skill through all eight steps, once per target
 type. Required before the first release that ships the skill. Record the `application_name`
 seen in `SYS_CONNECTION_LOG` on each target; it is the first check that the telemetry prefix
 arrives.
 
-| Target type | Date | Maintainer | Agent | Commit or tag | Baseline and target configuration | Replay ids | `application_name` seen | Outcome |
+| Target type | Date | Run by | Agent | Commit or tag | Baseline and target configuration | Replay ids | `application_name` seen | Outcome |
 |---|---|---|---|---|---|---|---|---|
-| Provisioned | | | | | | | | |
-| Serverless | | | | | | | | |
+| Provisioned | 2026-12-05 | AWS Support | Kiro (Claude Opus 5.5) | `aebec42` (PR #198 head at the time; tool code as on main `e8d4297`) | Source `rtd-pr198r-src`: ra3.large × 1, Manual WLM (`etl` queue + Default), managed admin password; 23-minute workload, 2,840 queries extracted (`RedshiftTestDrive-Extract/aebec42/skill/1` seen on the source). Baseline `rtd-pr198r-pbase`: ra3.large × 1, source parameter group. Target `rtd-pr198r-ptgt`: ra3.large × 1, copy of the group with Auto WLM; WLM the only change. Restores carry the analysis role only. | `2026-12-05T13:04:45.869836+00:00_rtd-pr198r-pbase_baseline-manualwlm_c2f6e`, `2026-12-05T15:00:39.553645+00:00_rtd-pr198r-ptgt_target-autowlm_bd3ba` | `RedshiftTestDrive-Replay/aebec42/skill/1` (226 sessions on each cluster in `SYS_CONNECTION_LOG`) | Both `Complete`, about 23.5 minutes each; 2,834 of 2,840 queries ran and succeeded on each cluster, 2 were held back (the single-line COPY and UNLOAD) and 4 failed. The 4 were a COPY and an UNLOAD written across lines, each once with a role ARN and once with `IAM_ROLE default`: the code at this commit held back only a path exactly one space after `from` or `to`, so they were sent with both flags `"false"` and rejected with `AWS IAM role cannot be empty` (the extracted text carries `IAM_ROLE ''`). PR #200 changed the match after this run. PDF and CSVs written; no regressions. One departure from the skill as it stood at this commit: the step 3 and step 6 `make` commands were run as `cd <clone> && source testDriveEnv/bin/activate && REDSHIFT_TEST_DRIVE_CLIENT=skill/1 make ...`, because its `cd "$REDSHIFT_TEST_DRIVE_ROOT"` form fails in a new shell. |
+| Serverless | 2026-12-05 | AWS Support | Kiro (Claude Opus 5.5) | `aebec42` (PR #198 head at the time; tool code as on main `e8d4297`) | Same source and extract. Baseline `rtd-pr198r-s8-wg`: 8 RPU. Target `rtd-pr198r-s16-wg`: 16 RPU. Both namespaces restored from the same provisioned snapshot; base capacity the only change. Analysis role only, set at `create-namespace`; `get-namespace` showed it `in-sync` after `restore-from-snapshot` and after the replays. | `2026-12-05T15:25:15.777756+00:00_rtd-pr198r-s8-wg_baseline-8rpu_2b582`, `2026-12-05T15:50:04.807872+00:00_rtd-pr198r-s16-wg_target-16rpu_f7210` | `RedshiftTestDrive-Replay/aebec42/skill/1` (226 sessions on each workgroup) | Both `Complete`, about 23.5 minutes each; 2,834 of 2,840 ran and succeeded on 8 RPU and 2,820 on 16 RPU. The other 14 on 16 RPU were on seven connections that dropped during the replay: on each, the first statement failed with `BrokenPipe` and the second was never sent. The tester traced the drops to a cause outside Test Drive and the skill. On each replay 2 were held back and the same 4 statements as in the provisioned run were sent and rejected, for the same reason. PDF and CSVs written; the analysis UNLOAD wrote to `analysis_output` on both. Same departure from the skill as the provisioned run (the `make` command prefix). |
 
 ## Results
 

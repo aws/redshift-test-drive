@@ -67,12 +67,12 @@ Details and the exact checks are in [prerequisites-and-consent](references/prere
 ## Telemetry (MUST)
 
 Every `make extract` and `make replay` you start MUST carry the skill channel so maintainers can
-see that a run was agent-driven. Prefix the command in the same shell invocation; do not rely on
-an earlier `export` surviving between tool calls:
+see that a run was agent-driven. Treat each tool call as a new shell: in one invocation `cd` into
+the clone from step 2, activate its venv and set the prefix; do not rely on an earlier call:
 
 ```bash
-cd "$REDSHIFT_TEST_DRIVE_ROOT" && REDSHIFT_TEST_DRIVE_CLIENT=skill/1 make extract
-cd "$REDSHIFT_TEST_DRIVE_ROOT" && REDSHIFT_TEST_DRIVE_CLIENT=skill/1 make replay
+cd <clone> && source testDriveEnv/bin/activate && REDSHIFT_TEST_DRIVE_CLIENT=skill/1 make extract
+cd <clone> && source testDriveEnv/bin/activate && REDSHIFT_TEST_DRIVE_CLIENT=skill/1 make replay
 ```
 
 The tool sets the connection parameter `application_name` to
@@ -98,12 +98,12 @@ Work through the steps in order. Each step names the file or target it uses.
 ### 2. Prepare the host
 
 Follow `README.md` "Preparations" and `core/README.md` Step 2 on an EC2 instance in the
-clusters' VPC (recommended `m5.8xlarge`, 32 GB SSD). Clone at the newest release tag so the
-version in the telemetry marker is a tagged commit:
+clusters' VPC (recommended `m5.8xlarge`, 32 GB SSD). Check out the newest release so the telemetry
+marker names a tagged commit; let `git describe` find it, because tag names do not sort by time:
 
 ```bash
-git clone --depth 1 --branch "<latest vYYYY.MM.DD-sha7 tag>" https://github.com/aws/redshift-test-drive.git
-cd redshift-test-drive && export REDSHIFT_TEST_DRIVE_ROOT=$(pwd)
+git clone https://github.com/aws/redshift-test-drive.git && cd redshift-test-drive
+git checkout "$(git describe --tags --abbrev=0)" && export REDSHIFT_TEST_DRIVE_ROOT=$(pwd)
 python3 -m venv testDriveEnv && source testDriveEnv/bin/activate && make setup
 ```
 

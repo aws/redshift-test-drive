@@ -125,7 +125,7 @@ If the SSH session dropped, the replay survives only if it was started with `noh
 `screen` or an SSM Session Manager session. Reconnect and check:
 
 ```bash
-pgrep -af "replay.py" ; ls -t "$REDSHIFT_TEST_DRIVE_ROOT"/core/logs/replay/ | head -3
+pgrep -af "replay.py" ; ls -t <clone>/core/logs/replay/ | head -3
 ```
 
 If no process is running and the main log stopped early, the replay died with the session.

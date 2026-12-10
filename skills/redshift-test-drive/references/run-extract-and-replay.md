@@ -41,7 +41,7 @@ the user accepts that its statements will not run.
 ## Extract: run and check the output
 
 ```bash
-cd "$REDSHIFT_TEST_DRIVE_ROOT" && REDSHIFT_TEST_DRIVE_CLIENT=skill/1 make extract
+cd <clone> && source testDriveEnv/bin/activate && REDSHIFT_TEST_DRIVE_CLIENT=skill/1 make extract
 ```
 
 Output: `<workload_location>/Extraction_<cluster>_<timestamp>/` (`Extraction_<timestamp>` when
@@ -70,14 +70,14 @@ Keys of `config/replay.yaml`:
 | `replay_output` | S3 location for system-table UNLOADs and replayed UNLOADs (optional) |
 | `execute_copy_statements` | `"false"` unless consented; `"true"` also needs the IAM-role column of `copy_replacements.csv` filled |
 | `execute_unload_statements` | `"false"` unless consented; `"true"` also needs `unload_iam_role` and an S3 `replay_output` |
-| `unload_iam_role` | Required when `execute_unload_statements` is `"true"`: without it the UNLOAD is sent unredirected and fails on the `IAM_ROLE ''` the extractor blanked in, or, if the original used `IAM_ROLE default`, writes to its original location. `"false"` holds back only statements whose text contains `to 's3:` with exactly one space (COPY: `from 's3:`); one written with a line break or extra spaces before the path is still sent, with its original role, so keep the restores' roles minimal (see [target setup](target-setup.md)) |
+| `unload_iam_role` | Required when `execute_unload_statements` is `"true"`: the replayer then rewrites each UNLOAD to write under `replay_output` with this role (the extracted text carries `IAM_ROLE ''`, whether the source wrote an ARN or `default`); without it the UNLOAD is sent unredirected with the empty role and fails. `"false"` holds back every statement in which `to` is followed by a quoted `s3:` path (COPY: `from`), with any whitespace or none in between. A COPY or UNLOAD the match misses, for example one with a comment before the path, is sent, fails with `AWS IAM role cannot be empty` and counts as a failure, whatever roles the restore has; the restores need only `analysis_iam_role` (see [target setup](target-setup.md)) |
 | `target_cluster_system_table_unload_iam_role` | IAM role for the target's system-table UNLOAD into `replay_output` (provisioned targets); empty skips it |
 | `nlb_nat_dns` | Serverless only, optional: an NLB or NAT DNS name to connect through when the host is outside the workgroup's VPC |
 | `time_interval_between_transactions` | Leave `""` (see below) |
 | `time_interval_between_queries` | Leave `""` |
 | `limit_concurrent_connections` | A cap when the target has a session limit |
 | `num_workers` | Processes on the host; empty means the CPU count minus one, at least 4 |
-| `secret_name` | Serverless only, optional: every user then runs as the secret's admin; the secret must hold `admin_username` and `admin_password` |
+| `secret_name` | Serverless only, optional: every user then runs as the secret's admin; the secret must hold the keys `admin_username` and `admin_password` (`core/replay/prep.py` exits with `Required secrets not found` otherwise). The secret Redshift creates for `--manage-admin-password` is rejected in the same way, so leave `secret_name` empty or create a separate secret with the two keys |
 | `filters` | Optional include/exclude lists by `database_name`, `username`, `pid` |
 
 Pacing: every statement waits for its original offset from the workload start, whatever the two
@@ -123,7 +123,8 @@ pre-flighted, pre-flight again.
 Run detached so a dropped SSH session does not stop it:
 
 ```bash
-cd "$REDSHIFT_TEST_DRIVE_ROOT" && REDSHIFT_TEST_DRIVE_CLIENT=skill/1 nohup make replay > replay-<tag>.out 2>&1 &
+cd <clone> && source testDriveEnv/bin/activate && \
+    REDSHIFT_TEST_DRIVE_CLIENT=skill/1 nohup make replay > replay-<tag>.out 2>&1 &
 ```
 
 In the first minutes, read the per-worker logs in `core/logs/replay_log-<replay_id>/` (per-statement

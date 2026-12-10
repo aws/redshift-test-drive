@@ -29,10 +29,11 @@ copy.
 
 A replay is never read-only. It runs every extracted statement, including INSERT, UPDATE, DELETE,
 CTAS and DDL; `execute_copy_statements` and `execute_unload_statements` only hold back
-statements whose text contains `from 's3:` or `to 's3:` (a literal substring match in
-`core/replay/connection_thread.py`, `should_execute_sql`). A `CALL` is therefore never held back,
-so COPY and UNLOAD inside stored procedures run against their original locations, and held-back
-statements are counted as successes. So:
+statements in which `from` or `to` is followed by a quoted `s3:` path, with any whitespace or
+none in between (`should_execute_sql` in `core/replay/connection_thread.py`; the patterns are in
+`core/util/log_validation.py`). A `CALL` is therefore never held back, so COPY and UNLOAD inside
+stored procedures run against their original locations, and held-back statements are counted as
+successes. So:
 
 - Never replay against the live production cluster.
 - On a cluster that will take over production (for example a resized or restored cluster before
