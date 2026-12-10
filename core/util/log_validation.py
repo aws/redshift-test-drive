@@ -236,3 +236,21 @@ def references_external_schema(text, pattern):
     if not text or pattern is None:
         return False
     return pattern.search(text) is not None
+
+
+# FROM 's3://...' and TO 's3://...' with any whitespace, or none, before the path
+copy_s3_pattern = re.compile(r"from\s*'(s3:[^']*)", re.IGNORECASE)
+unload_s3_pattern = re.compile(r"to\s*'(s3:[^']*)", re.IGNORECASE)
+copy_keyword_pattern = re.compile(r"copy\s", re.IGNORECASE)
+
+
+def copy_s3_location(text):
+    """Returns the S3 location a statement reads FROM, or None."""
+    match = copy_s3_pattern.search(text) if text else None
+    return match.group(1) if match else None
+
+
+def unload_s3_location(text):
+    """Returns the S3 location a statement writes TO, or None."""
+    match = unload_s3_pattern.search(text) if text else None
+    return match.group(1) if match else None

@@ -28,6 +28,12 @@ class TestDbConnect(TestCase):
         self.assertEqual(connection, mock_connection)
         self.assertIsNone(connection.message_types.get(redshift_connector.core.DATA_ROW, None))
 
+    @patch("redshift_connector.connect")
+    def test_db_connect_uses_unnamed_prepared_statements(self, mock_connect):
+        mock_connect.return_value = Mock()
+        common.util.db_connect()
+        self.assertEqual(mock_connect.call_args.kwargs["max_prepared_statements"], 0)
+
     def test_db_connect_unsupported_interface(self):
         with self.assertRaises(ValueError) as _:
             common.util.db_connect("test")

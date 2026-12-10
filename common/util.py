@@ -27,7 +27,8 @@ def db_connect(
     if interface == "psql":
         conn = redshift_connector.connect(
             user=username, password=password, host=host, port=port,
-            database=database, application_name=app_name
+            database=database, application_name=app_name,
+            max_prepared_statements=0,  # unnamed statements; avoids "already exists" errors
         )
 
         # if drop_return is set, monkey patch driver to not store result set in memory

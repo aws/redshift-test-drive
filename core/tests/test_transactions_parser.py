@@ -546,6 +546,71 @@ class TestTransactionParser(unittest.TestCase):
             "COPY  /* 0001_01_call_center_copy.sql.0 !CF:IR-fb3d5188-8604-11ed-b844-022e2270cad7.load-tables.load-tables.s0001.f0001.1.1:CF! */public.call_center \n            FROM 's3://test-location'\n                 IAM_ROLE 'arn:iam:role-test-role' \n                region 'us-east-1' \n                gzip delimiter '|';",
         )
 
+    def test_get_copy_replacement_line_break_before_location(self):
+        query_text = "COPY public.call_center\nFROM\n's3://location/call_center/'\ncredentials '';"
+        replacements = {
+            "s3://location/call_center/": ["s3://test-location", "arn:iam:role-test-role"]
+        }
+
+        text = TransactionsParser.get_copy_replacement(query_text, replacements)
+
+        self.assertEqual(
+            text,
+            "COPY public.call_center\nFROM\n's3://test-location'\n"
+            " IAM_ROLE 'arn:iam:role-test-role';",
+        )
+
+    def test_get_unload_replacements_line_break_before_location(self):
+        query_text = "unload ('select * from venue')\nto\n's3://mybucket/unload/'\niam_role '';"
+
+        text = TransactionsParser.get_unload_replacements(
+            query_text, "s3://location/replay", replay_id, "arn:aws:iam::999999999999:role/Test"
+        )
+
+        self.assertEqual(
+            text,
+            "unload ('select * from venue')\nto\n"
+            f"'s3://location/replay/{replay_id}/UNLOADs/mybucket/unload/'\n"
+            " IAM_ROLE 'arn:aws:iam::999999999999:role/Test';",
+        )
+
+    @patch.object(TransactionsParser, "get_unload_replacements")
+    @patch.object(TransactionsParser, "get_copy_replacement")
+    def test_parse_transaction_rewrites_statements_with_line_break_before_location(
+        self, mock_copy_replacement, mock_unload_replacements
+    ):
+        mock_copy_replacement.return_value = "copy"
+        mock_unload_replacements.return_value = "unload"
+        copy = "COPY\npublic.call_center\nFROM\n's3://location/call_center/'\ncredentials '';"
+        unload = "unload ('select * from venue')\nto\n's3://mybucket/unload/'\niam_role '';"
+        transaction = dict(
+            transaction_dict,
+            queries=[
+                {
+                    "record_time": "2022-12-27T16:43:34+00:00",
+                    "start_time": None,
+                    "end_time": None,
+                    "text": text,
+                }
+                for text in (copy, unload)
+            ],
+        )
+        parser = TransactionsParser(
+            dict(
+                config,
+                execute_copy_statements="true",
+                execute_unload_statements="true",
+                replay_output="s3://location/replay",
+                unload_iam_role="arn:aws:iam::999999999999:role/Test",
+            ),
+            replay_id,
+        )
+
+        parser.parse_transaction(transaction, {})
+
+        mock_copy_replacement.assert_called_once_with(copy, {})
+        self.assertEqual(mock_unload_replacements.call_args.args[0], unload)
+
     def test_get_copy_replacement_no_copy_replacement_location(self):
         query_text = "COPY  /* 0001_01_call_center_copy.sql.0 !CF:IR-fb3d5188-8604-11ed-b844-022e2270cad7.load-tables.load-tables.s0001.f0001.1.1:CF! */public.call_center \n            FROM 's3://location/call_center/'\n                credentials '' \n                region 'us-east-1' \n                gzip delimiter '|';"
 
